@@ -37,6 +37,16 @@ revpart1=$(echo $revision | cut -d '-' -f1)
 revpart2=$(echo $revision | cut -d '-' -f2)
 revpart3=$(echo $revision | cut -d '-' -f3)
 
+# mainline kernels (installed with the "mainline" tool) carry a build number
+# that encodes the version: e.g. 6.18.68-061868-generic. Those are vanilla
+# upstream kernels, so the kernel.org source tarball must be used even on
+# Ubuntu-based distros (there is no distribution linux-source package for them).
+mainline_kernel=0
+if [ -n "$revpart1" ] && [ -n "$revpart2" ]; then
+	expected_build=$(printf '%02d%02d%02d' "$major_version" "$minor_version" "$revpart1")
+	[ "$revpart2" = "$expected_build" ] && mainline_kernel=1
+fi
+
 if [ $major_version -lt 6 -o \( $major_version -eq 6 -a $minor_version -lt 17 \) ]; then
 
 	exec ./install.cirrus.driver.pre617.sh $script_arguments_pre617
@@ -156,7 +166,7 @@ elif [ $(grep '^ID=' /etc/os-release | grep -c "ubuntu") -eq 1 ]; then
         isubuntu=1
 fi
 
-if [ $isubuntu -ge 1 ]; then
+if [ $isubuntu -ge 1 ] && [ $mainline_kernel -eq 0 ]; then
 
 	# NOTE for Ubuntu we need to use the distribution kernel sources as they seem
 	# to be significantly modified from the mainline kernel sources generally with backports from later kernels

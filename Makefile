@@ -14,12 +14,28 @@ endif
 
 KERNELBUILD := $(KERNELDIR)/build
 
+# Kernels built with gcc-15 (e.g. mainline 6.18.x via the mainline tool) cannot
+# be compiled against with the distribution gcc-13: kbuild adds
+# -fmin-function-alignment=16, which only gcc >= 15 accepts. gcc-15 also emits
+# the .base64 assembler directive, which the distribution binutils (2.42) does
+# not support. The linuxbrew toolchain provides a matching compiler/assembler
+# pair; use it automatically when the target kernel was built with gcc-15.
+BREW_PREFIX ?= /home/linuxbrew/.linuxbrew
+KERNEL_GCC := $(shell grep -m1 '^CONFIG_CC_VERSION_TEXT=' $(KERNELBUILD)/.config 2>/dev/null | grep -oE 'gcc-[0-9]+' | head -n1)
+ifeq ($(KERNEL_GCC),gcc-15)
+export CC := $(BREW_PREFIX)/opt/gcc@15/bin/gcc-15
+CFLAGS_MODULE += -B$(BREW_PREFIX)/bin
+export CFLAGS_MODULE
+endif
+
+MOD_CFLAGS := $(KBUILD_EXTRA_CFLAGS) $(CFLAGS_MODULE)
+
 all:
-	make -C $(KERNELBUILD) CFLAGS_MODULE=$(KBUILD_EXTRA_CFLAGS) M=$(shell pwd)/build/hda modules
+	make -C $(KERNELBUILD) CFLAGS_MODULE=$(MOD_CFLAGS) M=$(shell pwd)/build/hda modules
 
 clean:
 	make -C $(KERNELBUILD) M=$(shell pwd)/build/hda clean
 
 install:
-	make INSTALL_MOD_DIR=updates -C $(KERNELBUILD) M=$(shell pwd)/build/hda CONFIG_MODULE_SIG_ALL=n modules_install
+	make INSTALL_MOD_DIR=updates -C $(KERNELBUILD) CFLAGS_MODULE=$(MOD_CFLAGS) M=$(shell pwd)/build/hda CONFIG_MODULE_SIG_ALL=n modules_install
 	depmod -a
